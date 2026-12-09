@@ -1,0 +1,37 @@
+{
+  "PORT": 8787,
+  "HOST": "0.0.0.0",
+  "CONCURRENCY": 6,
+  "RATE_LIMIT_QPS": 8,
+  "TIMEOUT_MS": 15000,
+  "RETRY": 2,
+  "KLINE_LEN": 800,
+  "TOP_N_PICKS": 10,
+  "FUND_LEADER_TOP_N": 20,
+  "SCHEDULE_TIME": "15:45",
+  "RISK_PERCENT": 2,
+  "PLAN_CASH": 100000,
+  "TUSHARE_TOKEN": "",
+  "THS_TOKEN": "",
+  "ALERT": {
+    "enabled": true,
+    "pollIntervalSec": 20,
+    "marketPollMin": 5,
+    "dedupMin": 30,
+    "keepDays": 30,
+    "minBatch": 30,
+    "thresholds": {
+      "volRatio": 2.5,
+      "amount5x": 2.0,
+      "chg5minPct": 1.5,
+      "chg15minPct": 3.0,
+      "amplitudePct": 5.0,
+      "limitUpPct": 9.8,
+      "limitDownPct": -9.8,
+      "limitUpStPct": 4.8,
+      "limitDownStPct": -4.8,
+      "turnover5x": 2.0,
+      "keyLevel": true
+    }
+  }
+}

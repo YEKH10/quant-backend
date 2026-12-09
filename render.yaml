@@ -1,0 +1,27 @@
+# Render Blueprint：A股量化信号看板后端（零依赖原生 Node）
+# 用法：Render 控制台 New -> Blueprint，连接本仓库后自动读取；
+# 或 New -> Web Service 手动按下列字段填写。
+services:
+  - type: web
+    name: quant-backend
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: Asia/Shanghai
+      # 免费档 512MB / 0.1 CPU，降低并发与限流以避免 OOM/超时；可在控制台按需调整
+      - key: CONCURRENCY
+        value: "3"
+      - key: RATE_LIMIT_QPS
+        value: "5"
+      - key: TIMEOUT_MS
+        value: "15000"
+      # Render 自动注入 PORT，代码已读取 process.env.PORT，无需手写

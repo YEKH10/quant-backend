@@ -1,0 +1,25 @@
+# 依赖
+node_modules/
+
+# 运行时数据（Render 免费档本地盘休眠即丢，不入库；启动时自动重建目录）
+data/jobs/
+data/picks/
+data/fundflow/
+data/alerts/
+data/pool/
+data/**/*.tmp.*
+
+# 日志与备份
+logs/
+_backup/
+*.log
+
+# 本地真实配置（可能含 token，不入库；用 config.example.json 作模板）
+config.json
+.env
+.env.*
+
+# 系统/编辑器
+.DS_Store
+Thumbs.db
+*.swp

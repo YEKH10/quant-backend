@@ -1,0 +1,19 @@
+{
+  "name": "quant-backend",
+  "version": "1.0.0",
+  "description": "A股技术信号后端：服务端资金流抓取、每日自动选股、全市场扫描、异动监测、JSON/CORS API（零第三方依赖，仅用 Node 内置模块）",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "scan:pool": "node scripts/scan-pool.js",
+    "scan:market": "node scripts/scan-market.js",
+    "fundflow": "node scripts/fundflow.js",
+    "alerts": "node scripts/alert-watch.js",
+    "selftest": "node scripts/selftest.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

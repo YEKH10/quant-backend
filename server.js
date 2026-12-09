@@ -2,7 +2,7 @@
 import http from "node:http";
 import { loadConfig, PICKS_DIR, FUND_DIR, listFiles } from "./lib/store.js";
 import { buildCandidatePool, BUILTIN, loadManualPool } from "./lib/pool.js";
-import { createJob, runCandidates, getJob, DISCLAIMER, markInterruptedJobs } from "./lib/scanner.js";
+import { createJob, runCandidates, getJob, getLatestJob, DISCLAIMER, markInterruptedJobs } from "./lib/scanner.js";
 import { getStockList, getKline, getQuote, searchCode, getMoneyFlowStock, getMoneyFlowSector, getIndexQuotes, getMarketGate, getBillboard, getBlockTrades, getMinuteKline } from "./lib/sources.js";
 import { fetchFundFlow, startScheduler } from "./lib/scheduler.js";
 import { scanAlerts, listAlerts, pruneOld, recordSamples, isTradingHours } from "./lib/alerts.js";
@@ -304,6 +304,13 @@ async function handle(req, res) {
       const job = getJob(jobId);
       if (!job) return fail(res, 404, "NOT_FOUND", "任务不存在");
       return ok(res, { jobId: job.jobId, status: job.status, scope: job.scope, total: job.total, done: job.done, current: job.current, success: job.success, failed: job.failed, skipped: job.skipped, summary: job.summary, resultPath: job.resultPath, items: job.items || [], errors: job.errors.slice(-20), finishedAt: job.finishedAt });    }
+
+    // 最近一个扫描任务（含运行中）：前端刷新/锁屏回来后据此自动续查，无需保存 jobId
+    if (p === "/api/scan/latest" && req.method === "GET") {
+      const job = getLatestJob();
+      if (!job) return ok(res, { job: null });
+      return ok(res, { job: { jobId: job.jobId, status: job.status, scope: job.scope, total: job.total, done: job.done, current: job.current, success: job.success, failed: job.failed, skipped: job.skipped, summary: job.summary, resultPath: job.resultPath, items: job.items || [], errors: (job.errors || []).slice(-20), finishedAt: job.finishedAt, startedAt: job.startedAt, createdAt: job.createdAt } });
+    }
 
     if (p === "/api/stocks" && req.method === "GET") {
       const q = (url.searchParams.get("q") || "").trim();

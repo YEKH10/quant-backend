@@ -4,6 +4,7 @@ import { loadConfig, PICKS_DIR, FUND_DIR, listFiles } from "./lib/store.js";
 import { buildCandidatePool, BUILTIN, loadManualPool } from "./lib/pool.js";
 import { createJob, runCandidates, getJob, getLatestJob, DISCLAIMER, markInterruptedJobs } from "./lib/scanner.js";
 import { createOvernightJob, runOvernightScan, getOvernightJob, getLatestOvernightJob, markInterruptedOvernightJobs } from "./lib/overnight.js";
+import { createBacktestJob, runOvernightBacktest, getBacktestJob, getLatestBacktestJob, markInterruptedBacktestJobs } from "./lib/overnight_backtest.js";
 import { getStockList, getKline, getQuote, searchCode, getMoneyFlowStock, getMoneyFlowSector, getIndexQuotes, getMarketGate, getBillboard, getBlockTrades, getMinuteKline } from "./lib/sources.js";
 import { fetchFundFlow, startScheduler } from "./lib/scheduler.js";
 import { scanAlerts, listAlerts, pruneOld, recordSamples, isTradingHours } from "./lib/alerts.js";
@@ -229,6 +230,24 @@ function startOvernightJob(body) {
   return job;
 }
 
+/* ---------- 隔日回测（尾盘买·次日开盘卖，历史日K回放） ---------- */
+function startBacktestJob(body) {
+  // pool 范围：server 端用候选池（内置+手动+当日龙头）解析 codes 注入，lib 只处理 codes/market
+  const payload = Object.assign({}, body || {});
+  if (payload.scope === "pool") {
+    const pool = buildCandidatePool({ leaders: lastLeaders, codes: Array.isArray(payload.codes) ? payload.codes : [] });
+    payload.codes = pool.map((x) => x.code);
+  }
+  const job = createBacktestJob({ total: 0, filters: payload });
+  job.status = "preparing";
+  job.current = "正在准备隔日回测";
+  setImmediate(async () => {
+    try { await runOvernightBacktest(payload, job, cfg); }
+    catch (e) { job.status = "error"; job.finishedAt = Date.now(); job.errors.push(e.message); }
+  });
+  return job;
+}
+
 /* ---------- 路由 ---------- */
 async function handle(req, res) {
   const url = new URL(req.url, "http://localhost");
@@ -348,6 +367,29 @@ async function handle(req, res) {
       return ok(res, { job: { jobId: job.jobId, kind: job.kind, status: job.status, total: job.total, done: job.done, current: job.current, success: job.success, failed: job.failed, skipped: job.skipped, summary: job.summary, marketGate: job.marketGate || null, filters: job.filters || null, resultPath: job.resultPath, items: job.items || [], errors: (job.errors || []).slice(-20), finishedAt: job.finishedAt, startedAt: job.startedAt, createdAt: job.createdAt } });
     }
 
+    // 隔日回测：提交历史回放任务（后台，返回 jobId）
+    if (p === "/api/overnight/backtest" && req.method === "POST") {
+      const body = await readBody(req);
+      const job = startBacktestJob(body);
+      return ok(res, { jobId: job.jobId, status: job.status, total: job.total });
+    }
+
+    // 隔日回测：任务状态/结果（含 summary、stockStats、items）
+    if (p === "/api/overnight/backtest/status" && req.method === "GET") {
+      const jobId = url.searchParams.get("jobId");
+      if (!jobId) return fail(res, 400, "BAD_REQUEST", "缺少 jobId");
+      const job = getBacktestJob(jobId);
+      if (!job) return fail(res, 404, "NOT_FOUND", "任务不存在");
+      return ok(res, { jobId: job.jobId, kind: job.kind, status: job.status, total: job.total, done: job.done, current: job.current, success: job.success, failed: job.failed, skipped: job.skipped, summary: job.summary || null, stockStats: job.stockStats || [], filters: job.filters || null, resultPath: job.resultPath, items: job.items || [], errors: (job.errors || []).slice(-20), finishedAt: job.finishedAt });
+    }
+
+    // 隔日回测：最近一次任务（运行中/完成），前端刷新续查
+    if (p === "/api/overnight/backtest/latest" && req.method === "GET") {
+      const job = getLatestBacktestJob();
+      if (!job) return ok(res, { job: null });
+      return ok(res, { job: { jobId: job.jobId, kind: job.kind, status: job.status, total: job.total, done: job.done, current: job.current, success: job.success, failed: job.failed, skipped: job.skipped, summary: job.summary || null, stockStats: job.stockStats || [], filters: job.filters || null, resultPath: job.resultPath, items: job.items || [], errors: (job.errors || []).slice(-20), finishedAt: job.finishedAt, startedAt: job.startedAt, createdAt: job.createdAt } });
+    }
+
     if (p === "/api/stocks" && req.method === "GET") {
       const q = (url.searchParams.get("q") || "").trim();
       if (!q) return ok(res, { items: [] });
@@ -451,6 +493,7 @@ server.listen(cfg.PORT, cfg.HOST, () => {
   // 重启后清理磁盘残留：把仍标 running/preparing 的旧任务标记为 interrupted，前端据此提示重试
   try { const n = markInterruptedJobs(); if (n) console.log(`[server] 清理中断任务 ${n} 个`); } catch (e) {}
   try { const n2 = markInterruptedOvernightJobs(); if (n2) console.log(`[server] 清理隔日超短中断任务 ${n2} 个`); } catch (e) {}
+  try { const n3 = markInterruptedBacktestJobs(); if (n3) console.log(`[server] 清理隔日回测中断任务 ${n3} 个`); } catch (e) {}
   // 预热资金龙头缓存
   fetchFundFlow(cfg).then((s) => {
     lastLeaders = s.stock.map((x) => ({ code: x.code, name: x.name })).filter((x) => /^\d{6}$/.test(x.code));
